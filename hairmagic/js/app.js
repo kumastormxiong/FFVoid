@@ -1,17 +1,17 @@
 // HairMagic — app shell: state, studio, capture flow, archive.
-import * as store from './store.js?v=202611171342';
-import { STYLES, COLORS, randomSeed, styleFromSeed, suggestForFace, colorName, colorByZh } from './styles.js?v=202611171342';
-import { t, tn, getLang, setLang, applyStatic, onLangChange } from './i18n.js?v=202611171342';
+import * as store from './store.js?v=202612090552';
+import { STYLES, COLORS, randomSeed, styleFromSeed, suggestForFace, colorName, colorByZh } from './styles.js?v=202612090552';
+import { t, tn, getLang, setLang, applyStatic, onLangChange } from './i18n.js?v=202612090552';
 import {
   NEEDS, LENGTH_PRESETS, SEED_LENGTH_NEEDS, GROWTH_CM_PER_MONTH,
   monthsNeeded, gapDetail, describeLength, lengthIndex, presetName, serviceName, geometricEstimate,
-} from './length.js?v=202611171342';
-import { generateLook, analyzeHair, errorText, createGsJob, gsJob, gsResult, gsStatus } from './api.js?v=202611171342';
-import { loadBitmap, toCanvas, canvasToBlob, identityLock } from './composite.js?v=202611171342';
-import { loadVision, detectFace, faceShape, faceShapeName } from './vision.js?v=202611171342';
+} from './length.js?v=202612090552';
+import { generateLook, analyzeHair, errorText, createGsJob, gsJob, gsResult, gsStatus } from './api.js?v=202612090552';
+import { loadBitmap, toCanvas, canvasToBlob, identityLock } from './composite.js?v=202612090552';
+import { loadVision, detectFace, faceShape, faceShapeName } from './vision.js?v=202612090552';
 import {
   GuidedCapture, STEPS, angleName, ANGLE_ORDER, cropHead, compactLandmarks, planAngles, fileToCanvas,
-} from './capture.js?v=202611171342';
+} from './capture.js?v=202612090552';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1115,7 +1115,7 @@ async function pollJob() {
 async function showSplat(blob) {
   v3State('loading', t('v3.loading'), '');
   try {
-    const { SplatViewer } = await import('./gs3d.js?v=202611171342');
+    const { SplatViewer } = await import('./gs3d.js?v=202612090552');
     if (!viewer) viewer = new SplatViewer($('#v3Canvas'));
     const info = await viewer.load(await blob.arrayBuffer());
     v3State('view', '', t('v3.points', { n: (info.count / 1000).toFixed(1) }));

@@ -1,6 +1,7 @@
 // 3D Gaussian Splatting viewer (Spark + three.js): drag to orbit, pinch / wheel to zoom.
-// Reads plain 3DGS .ply and HairMagic .hmg (SPZ splats + hair mask + expression / blink offsets):
-// with .hmg the face can smile, frown and blink.
+// Reads plain 3DGS .ply and HairMagic .hmg (SPZ splats + expression / blink offsets):
+// with .hmg the face can smile, frown and blink. Hair colour is never changed here (the splats keep the photo colours);
+// colour changes come from the AI hairstyle images. Older .hmg files may still carry a 'hair' section: it is ignored.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SparkRenderer, SplatMesh, toHalf, fromHalf, unpackSplat } from '@sparkjsdev/spark';
@@ -94,8 +95,7 @@ export class SplatViewer {
     this.controls.autoRotateSpeed = 1.6;
     this.mesh = null;
     this.home = null;
-    this.features = { hair: false, expressions: [], blink: false };
-    this.hair = null;
+    this.features = { expressions: [], blink: false };
     this.anim = null;
     this.resize = this.resize.bind(this);
     this.ro = new ResizeObserver(this.resize);
@@ -122,9 +122,8 @@ export class SplatViewer {
       this.scene.remove(this.mesh);
       this.mesh.dispose && this.mesh.dispose();
     }
-    this.hair = null;
     this.anim = null;
-    this.features = { hair: false, expressions: [], blink: false };
+    this.features = { expressions: [], blink: false };
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     let b, hmg = null;
     if (isHmg(u8)) {
