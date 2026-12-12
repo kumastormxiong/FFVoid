@@ -93,6 +93,7 @@ svg circle:not([fill]) { fill: currentColor; }
 .empty h1 { font-size: clamp(30px, 8.4vw, 44px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 14px; font-weight: 600; }
 .empty p { color: var(--ink-2); margin: 0 0 26px; max-width: 34em; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.empty p.empty-note { font-size: 13px; color: var(--ink-3, var(--ink-2)); margin: 14px 0 0; }
 
 /* ---------- studio ---------- */
 .studio { padding: 0 var(--gutter); }

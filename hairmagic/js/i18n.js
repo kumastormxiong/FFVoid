@@ -71,7 +71,7 @@ const D = {
   'cap.close': ['Close', '关闭'],
   'cap.starting': ['Starting camera…', '正在启动摄像头…'],
   'cap.loading': ['The face model loads on first use', '首次使用需要加载人脸模型'],
-  'cap.import.title': ['Import from photos', '从相册导入'],
+  'cap.import.title': ['Import photos or a video', '从相册导入照片或视频'],
   'cap.shutter': ['Shoot manually', '手动拍摄'],
   'cap.done': ['Done', '完成'],
   'cap.optional': ['Optional', '可选'],
@@ -104,6 +104,19 @@ const D = {
   'imp.none': [
     'No clear face found in the photos (profile turns beyond about 50° are not supported).',
     '没有在照片里找到清晰的人脸（侧脸别超过约 50°）',
+  ],
+  'imp.video': ['Picking frames from the video… {p}%', '正在从视频里挑选画面… {p}%'],
+  'imp.video.ok': ['Took {n} angles from the video', '已从视频取出 {n} 个角度'],
+  'imp.video.miss': [' (not found: {a})', '（没找到：{a}）'],
+  'imp.video.none': [
+    'No usable face in the video. Film yourself slowly turning: front, left, right, chin up, chin down.',
+    '视频里没找到能用的人脸。请对着镜头慢慢转头：正面、向左、向右、抬头、低头。',
+  ],
+  'imp.video.fail': ['This video can’t be read on this phone. Try a shorter MP4/MOV.', '这台手机读不了这个视频，换一段较短的 MP4/MOV 试试'],
+  'empty.video': ['Choose a video', '从视频提取'],
+  'empty.video.tip': [
+    'Or pick a 5–20 s selfie video slowly turning your head: the phone picks the frames.',
+    '也可以选一段 5–20 秒、慢慢转头的自拍视频，手机会自动挑出各角度的画面。',
   ],
 
   // ---- hair length

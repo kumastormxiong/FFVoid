@@ -1,17 +1,17 @@
 // HairMagic — app shell: state, studio, capture flow, archive.
-import * as store from './store.js?v=202612090552';
-import { STYLES, COLORS, randomSeed, styleFromSeed, suggestForFace, colorName, colorByZh } from './styles.js?v=202612090552';
-import { t, tn, getLang, setLang, applyStatic, onLangChange } from './i18n.js?v=202612090552';
+import * as store from './store.js?v=202612120417';
+import { STYLES, COLORS, randomSeed, styleFromSeed, suggestForFace, colorName, colorByZh } from './styles.js?v=202612120417';
+import { t, tn, getLang, setLang, applyStatic, onLangChange } from './i18n.js?v=202612120417';
 import {
   NEEDS, LENGTH_PRESETS, SEED_LENGTH_NEEDS, GROWTH_CM_PER_MONTH,
   monthsNeeded, gapDetail, describeLength, lengthIndex, presetName, serviceName, geometricEstimate,
-} from './length.js?v=202612090552';
-import { generateLook, analyzeHair, errorText, createGsJob, gsJob, gsResult, gsStatus } from './api.js?v=202612090552';
-import { loadBitmap, toCanvas, canvasToBlob, identityLock } from './composite.js?v=202612090552';
-import { loadVision, detectFace, faceShape, faceShapeName } from './vision.js?v=202612090552';
+} from './length.js?v=202612120417';
+import { generateLook, analyzeHair, errorText, createGsJob, gsJob, gsResult, gsStatus } from './api.js?v=202612120417';
+import { loadBitmap, toCanvas, canvasToBlob, identityLock } from './composite.js?v=202612120417';
+import { loadVision, detectFace, faceShape, faceShapeName } from './vision.js?v=202612120417';
 import {
-  GuidedCapture, STEPS, angleName, ANGLE_ORDER, cropHead, compactLandmarks, planAngles, fileToCanvas,
-} from './capture.js?v=202612090552';
+  GuidedCapture, STEPS, angleName, ANGLE_ORDER, cropHead, compactLandmarks, planAngles, fileToCanvas, shotsFromVideo,
+} from './capture.js?v=202612120417';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -797,8 +797,40 @@ function closeCapture() {
   loadDate(store.today());
 }
 
+const isVideo = (f) => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name || '');
+
+/** A head-turn video: the phone picks the best frame for each angle and files them as today's photos. */
+async function importVideo(file, fromCapture) {
+  let res;
+  try {
+    toast(t('imp.video', { p: 0 }), 60000);
+    res = await shotsFromVideo(file, (p) => toast(t('imp.video', { p: Math.round(p * 100) }), 60000));
+  } catch (e) {
+    console.warn(e);
+    toast(t('imp.video.fail'));
+    return;
+  }
+  for (const { shot, angle } of res.plan) await savePhoto(shot, angle);
+  const miss = res.missing.map((a) => angleName(a)).join(getLang() === 'zh' ? '、' : ', ');
+  toast(res.plan.length
+    ? t('imp.video.ok', { n: res.plan.length }) + (miss ? t('imp.video.miss', { a: miss }) : '')
+    : t('imp.video.none'), 6000);
+  if (fromCapture && cap) {
+    res.plan.forEach(({ angle }) => cap.done.add(angle));
+    renderCapSteps();
+  } else {
+    await loadDate(store.today());
+  }
+}
+
 async function importFiles(files, fromCapture) {
   if (!files || !files.length) return;
+  const vids = [...files].filter(isVideo);
+  if (vids.length) {
+    await importVideo(vids[0], fromCapture);
+    files = [...files].filter((f) => !isVideo(f));
+    if (!files.length) return;
+  }
   const list = [...files].slice(0, 5);
   toast(t('imp.detect'), 8000);
   await loadVision();
@@ -1115,7 +1147,7 @@ async function pollJob() {
 async function showSplat(blob) {
   v3State('loading', t('v3.loading'), '');
   try {
-    const { SplatViewer } = await import('./gs3d.js?v=202612090552');
+    const { SplatViewer } = await import('./gs3d.js?v=202612120417');
     if (!viewer) viewer = new SplatViewer($('#v3Canvas'));
     const info = await viewer.load(await blob.arrayBuffer());
     v3State('view', '', t('v3.points', { n: (info.count / 1000).toFixed(1) }));
@@ -1198,6 +1230,7 @@ function bind() {
   $('#btnRetake').onclick = retakeToday;
   $('#pickFiles').onchange = (e) => importFiles(e.target.files, false).finally(() => (e.target.value = ''));
   $('#capFiles').onchange = (e) => importFiles(e.target.files, true).finally(() => (e.target.value = ''));
+  $('#pickVideo').onchange = (e) => importFiles(e.target.files, false).finally(() => (e.target.value = ''));
   $('#capClose').onclick = closeCapture;
   $('#capDone').onclick = closeCapture;
   $('#capShutter').onclick = () => cap && cap.running && cap.shoot(cap.current ? cap.current.key : 'front', true);

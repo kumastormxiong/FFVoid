@@ -1,7 +1,7 @@
 // Guided head scan: live face mesh, pose targets with auto-shutter, and gallery import.
-import { t } from './i18n.js?v=202612090552';
-import { getVideoLandmarker, detectFace, packFace, headCrop, loadVision, switchToCpu, visionDelegate, FACE_OVAL as OVAL } from './vision.js?v=202612090552';
-import { canvasOf, canvasToBlob } from './composite.js?v=202612090552';
+import { t } from './i18n.js?v=202612120417';
+import { getVideoLandmarker, detectFace, packFace, headCrop, loadVision, switchToCpu, visionDelegate, FACE_OVAL as OVAL } from './vision.js?v=202612120417';
+import { canvasOf, canvasToBlob } from './composite.js?v=202612120417';
 
 const DEBUG = /[?&]debug=1/.test(location.search);
 
@@ -503,5 +503,130 @@ export class GuidedCapture {
     } finally {
       setTimeout(() => (this.busy = false), 500);
     }
+  }
+}
+
+// ---------------------------------------------------------------- video import
+// A short video turning the head (front → left → right → up → down, any order) is sampled on the phone; for every
+// angle the best-fitting, sharpest frame is cropped exactly like a photo. Nothing is uploaded here: the frames land
+// in the photo album of the day and the 3D / hairstyle flows use them like any other photos.
+
+/** Seek a <video> and wait until the frame is ready. */
+function seekTo(v, t) {
+  return new Promise((resolve, reject) => {
+    const done = () => { v.removeEventListener('seeked', done); clearTimeout(to); resolve(); };
+    const to = setTimeout(() => { v.removeEventListener('seeked', done); reject(new Error('seek timeout')); }, 8000);
+    v.addEventListener('seeked', done);
+    v.currentTime = t;
+  });
+}
+
+/** Variance of the Laplacian on the face box (grey, ~160 px wide): higher = sharper, motion blur drops it fast. */
+function faceSharpness(src, box) {
+  const W = 160, H = Math.max(16, Math.round((W * box.h) / Math.max(1, box.w)));
+  const c = canvasOf(W, H);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src, box.x, box.y, box.w, box.h, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const y = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) y[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  let s = 0, s2 = 0, n = 0;
+  for (let r = 1; r < H - 1; r++) {
+    for (let k = 1; k < W - 1; k++) {
+      const i = r * W + k;
+      const l = 4 * y[i] - y[i - 1] - y[i + 1] - y[i - W] - y[i + W];
+      s += l; s2 += l * l; n++;
+    }
+  }
+  return n ? s2 / n - (s / n) ** 2 : 0;
+}
+
+function drawFrame(v, max) {
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const s = Math.min(1, max / Math.max(vw, vh));
+  const c = canvasOf(Math.round(vw * s), Math.round(vh * s));
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c;
+}
+
+/**
+ * Pick the frames for the 5 angles from a video file.
+ * onProgress(0..1). Returns {plan: [{shot, angle}], missing: [angle], sampled, faces}.
+ */
+export async function shotsFromVideo(file, onProgress = () => {}) {
+  await loadVision();
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video');
+  v.muted = true;
+  v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.preload = 'auto';
+  v.src = url;
+  try {
+    await new Promise((resolve, reject) => {
+      v.onloadeddata = resolve;
+      v.onerror = () => reject(new Error('video decode failed'));
+      setTimeout(() => reject(new Error('video load timeout')), 20000);
+    });
+    // iOS Safari only seeks reliably once playback has started
+    try { await v.play(); v.pause(); } catch {}
+    const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    if (!dur || !v.videoWidth) throw new Error('video has no frames');
+    const n = Math.max(24, Math.min(90, Math.round(dur * 5)));
+    const t0 = Math.min(0.15, dur * 0.05), t1 = Math.max(t0, dur - 0.1);
+    const cands = [];
+    for (let i = 0; i < n; i++) {
+      const tt = n === 1 ? t0 : t0 + ((t1 - t0) * i) / (n - 1);
+      try {
+        await seekTo(v, tt);
+        const c = drawFrame(v, 960);
+        const face = await detectFace(c);
+        if (face && face.box.h > c.height * 0.12) {
+          cands.push({ t: tt, pose: headPose(face), sharp: faceSharpness(c, face.box) });
+        }
+      } catch (e) {
+        console.warn('frame', tt, e);
+      }
+      onProgress(((i + 1) / n) * 0.85);
+    }
+    if (!cands.length) return { plan: [], missing: STEPS.map((s) => s.key), sampled: n, faces: 0 };
+    // neutral pitch from the most straight-on frame, as for imported photos
+    const frontal = cands.reduce((a, b) => (Math.hypot(b.pose.yaw, b.pose.pitch) < Math.hypot(a.pose.yaw, a.pose.pitch) ? b : a));
+    const base = Math.abs(frontal.pose.yaw) < 12 ? Math.max(-12, Math.min(12, frontal.pose.pitch)) : 0;
+    const maxSharp = Math.max(...cands.map((c) => c.sharp)) || 1;
+    const picks = [];
+    for (const s of STEPS) {
+      let best = null;
+      for (const c of cands) {
+        const fit = stepScore(s.key, c.pose, base);
+        if (fit < 0.6) continue;
+        let score = 0.65 * fit + 0.35 * Math.sqrt(c.sharp / maxSharp);
+        // side views: the 3D head gains most from the widest turn the face model still handles (~35–45°)
+        if (s.key === 'left' || s.key === 'right') score += 0.25 * clamp01((s.key === 'left' ? -c.pose.yaw : c.pose.yaw) / 40);
+        if (!best || score > best.score) best = { c, score };
+      }
+      if (best && !picks.some((p) => Math.abs(p.c.t - best.c.t) < 0.05)) picks.push({ angle: s.key, c: best.c });
+    }
+    // crop the chosen frames at full resolution, exactly like photos
+    const plan = [];
+    for (let i = 0; i < picks.length; i++) {
+      const { angle, c } = picks[i];
+      try {
+        await seekTo(v, c.t);
+        const fr = drawFrame(v, 2048);
+        const shot = await cropHead(fr, fr.width, fr.height);
+        if (shot) plan.push({ shot, angle });
+      } catch (e) {
+        console.warn('crop', c.t, e);
+      }
+      onProgress(0.85 + ((i + 1) / picks.length) * 0.15);
+    }
+    plan.sort((a, b) => ANGLE_ORDER[a.angle] - ANGLE_ORDER[b.angle]);
+    const got = new Set(plan.map((p) => p.angle));
+    return { plan, missing: STEPS.map((s) => s.key).filter((k) => !got.has(k)), sampled: n, faces: cands.length };
+  } finally {
+    v.removeAttribute('src');
+    v.load();
+    URL.revokeObjectURL(url);
   }
 }
